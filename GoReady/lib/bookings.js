@@ -26,8 +26,9 @@ function conflict(message) {
  * Tour khác (tour cũ / Admin tạo): giữ nguyên cách làm cũ.
  */
 async function applySellerRules(pool, row) {
-  const { rows } = await pool.query('SELECT seller_id FROM tours WHERE id = $1', [row.tourId]);
+  const { rows } = await pool.query('SELECT seller_id, status, hidden FROM tours WHERE id = $1', [row.tourId]);
   if (!rows[0]?.seller_id) return {};
+  if (rows[0].status !== 'active' || rows[0].hidden) throw conflict('Tour này hiện không còn mở bán');
 
   const m = String(row.departureCode ?? '').match(/^SD-(\d+)$/);
   if (!m) throw conflict('Vui lòng chọn một ngày khởi hành của tour');

@@ -58,9 +58,74 @@ export interface AdminSeller {
   travel_license_file: string | null;
   status: 'pending' | 'approved' | 'rejected';
   reject_reason: string | null;
+  /** Nội dung Admin yêu cầu bổ sung (chỉ khi hồ sơ đang chờ duyệt). */
+  info_request: string | null;
   created_at: string;
   email: string;
   phone: string;
+}
+
+// ---------- Trang Admin ----------
+export interface AdminOverview {
+  counts: {
+    sellers_approved: number; sellers_pending: number; sellers_rejected: number;
+    tours_pending: number; tours_selling: number;
+    posts_pending: number; posts_published: number; posts_rejected: number;
+    users_total: number; users_active: number; active_seller_accounts: number; active_buyer_accounts: number;
+  };
+  attention: { type: 'profile' | 'tours'; seller_id: string; business_name: string; at: string; tour_count: number }[];
+  pending_posts: { id: string; title: string; author_name: string; created_at: string }[];
+}
+
+export interface AdminSellerAccount {
+  id: string;
+  user_id: string;
+  business_name: string;
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: string;
+  email: string;
+  phone: string | null;
+  user_status: string;
+  tour_count: number;
+  posts_this_month: number;
+  reviewed_at: string | null;
+  waiting_info: boolean;
+}
+
+export interface AdminSellerPost {
+  id: string;
+  name: string;
+  destination: string | null;
+  price: number | null;
+  status: SellerTourStatus;
+  hidden: boolean;
+  reject_reason: string | null;
+  submitted_at: string | null;
+}
+
+export interface AdminSellerDetail {
+  account: AdminSellerAccount;
+  profile: SellerProfile;
+  tours: AdminSellerPost[];
+  activity: { at: string; text: string; note: string }[];
+}
+
+export interface ModerationPost {
+  id: string;
+  title: string;
+  excerpt: string;
+  contentHtml: string;
+  coverImage: string | null;
+  media: { id: string; url: string; alt: string }[];
+  author_name: string;
+  author_email: string | null;
+  tour_name: string | null;
+  kind: 'review' | 'post';
+  rating: number | null;
+  status: 'draft' | 'pending' | 'published' | 'rejected' | 'hidden';
+  rejectReason: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
 }
 
 /** Hồ sơ của chính người bán đang đăng nhập. */
@@ -108,6 +173,7 @@ export interface SellerTourRow {
   duration: number;
   nights: number;
   status: SellerTourStatus;
+  hidden: boolean | null; // Admin ẩn
   reject_reason: string | null;
   next_departure: string | null;
   max_seats: number;
@@ -188,6 +254,8 @@ export interface SellerBookingCounts {
 /** Tour của người bán (Admin xem để duyệt). */
 export interface AdminSellerTour {
   id: string;
+  /** Admin đã ẩn bài (khác trạng thái 'hidden' do người bán tự đặt). */
+  hidden: boolean;
   status: 'draft' | 'pending_review' | 'active' | 'rejected' | 'hidden';
   seller_name: string | null;
   name: string;
@@ -255,12 +323,27 @@ export const api = {
     request<SellerBooking>(`/seller/bookings/${id}/${action}`, { method: 'POST', headers: bearer(token), body: JSON.stringify({ seller_note: sellerNote }) }),
   adminListSellers: (token: string, status = 'pending') =>
     request<AdminSeller[]>(`/seller/admin/sellers?status=${status}`, { headers: bearer(token) }),
-  adminReviewSeller: (token: string, id: string, decision: 'approve' | 'reject', reason?: string) =>
-    request<AdminSeller>(`/seller/admin/sellers/${id}/${decision}`, { method: 'POST', headers: bearer(token), body: JSON.stringify({ reason }) }),
-  adminListSellerTours: (token: string, status = 'pending_review') =>
-    request<AdminSellerTour[]>(`/seller/admin/tours?status=${status}`, { headers: bearer(token) }),
-  adminReviewSellerTour: (token: string, id: string, decision: 'approve' | 'reject', reason?: string) =>
-    request<AdminSellerTour>(`/seller/admin/tours/${id}/${decision}`, { method: 'POST', headers: bearer(token), body: JSON.stringify({ reason }) }),
+  adminApproveSeller: (id: string) => request<AdminSeller>(`/seller/admin/sellers/${id}/approve`, { method: 'POST', body: '{}' }),
+  adminRejectSeller: (id: string, reason: string) =>
+    request<AdminSeller>(`/seller/admin/sellers/${id}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  /** Mọi bài người bán đã gửi (không gồm bản nháp). */
+  adminAllSellerTours: () => request<AdminSellerTour[]>('/seller/admin/tours?status=all'),
+  adminApproveTour: (id: string) => request<AdminSellerTour>(`/seller/admin/tours/${id}/approve`, { method: 'POST', body: '{}' }),
+  adminRejectTour: (id: string, reason: string) =>
+    request<AdminSellerTour>(`/seller/admin/tours/${id}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  adminOverview: () => request<AdminOverview>('/admin/overview'),
+  adminSellerAccounts: () => request<AdminSellerAccount[]>('/admin/sellers'),
+  adminSellerDetail: (id: string) => request<AdminSellerDetail>(`/admin/sellers/${id}`),
+  adminRequestSellerInfo: (id: string, message: string) =>
+    request<unknown>(`/admin/sellers/${id}/request-info`, { method: 'POST', body: JSON.stringify({ message }) }),
+  adminSetTourHidden: (id: string, hidden: boolean) =>
+    request<unknown>(`/admin/tours/${id}/hidden`, { method: 'PATCH', body: JSON.stringify({ hidden }) }),
+  adminChangeRole: (userId: string, role: 'user' | 'admin') =>
+    request<unknown>(`/admin/users/${userId}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
+  adminListPosts: (status: 'pending' | 'published' | 'rejected') =>
+    request<{ items: ModerationPost[]; pagination: { total: number } }>(`/community/admin/posts?status=${status}&limit=100`),
+  adminModeratePost: (id: string, action: 'approve' | 'reject', reason?: string) =>
+    request<unknown>(`/community/admin/posts/${id}/moderate`, { method: 'PATCH', body: JSON.stringify({ action, reason }) }),
   /** Tải file giấy phép (cần token) và trả về blob để mở trong tab mới. */
   fetchSellerFile: async (token: string, url: string) => {
     const res = await fetch(url, { headers: bearer(token) });

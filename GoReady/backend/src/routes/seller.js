@@ -8,6 +8,7 @@ import {
   requireApprovedSeller, listSellerTours, getTourFull, createSellerTour, saveSellerTour, submitSellerTour, setSellerTourVisibility,
   deleteSellerTour, listToursForAdmin, reviewTour,
 } from '../../../lib/sellerTours.js';
+import { logActivity } from '../../../lib/adminLog.js';
 import { listSellerDepartures, listSellerReviews } from '../../../lib/sellerReports.js';
 import { getSellerDashboard } from '../../../lib/sellerDashboard.js';
 import { listSellerBookings, getSellerBooking, confirmSellerBooking, rejectSellerBooking, completeSellerBooking } from '../../../lib/sellerBookings.js';
@@ -62,12 +63,16 @@ router.get('/admin/sellers', wrap(async (req, res) => {
   res.json(await listSellersForAdmin(pool, req.query.status || 'pending'));
 }));
 router.post('/admin/sellers/:id/approve', wrap(async (req, res) => {
-  await requireUser(pool, req.headers.authorization, 'admin');
-  res.json(await reviewSeller(pool, req.params.id, 'approved'));
+  const admin = await requireUser(pool, req.headers.authorization, 'admin');
+  const result = await reviewSeller(pool, req.params.id, 'approved');
+  await logActivity(pool, admin.id, 'approve_seller', 'seller', req.params.id);
+  res.json(result);
 }));
 router.post('/admin/sellers/:id/reject', wrap(async (req, res) => {
-  await requireUser(pool, req.headers.authorization, 'admin');
-  res.json(await reviewSeller(pool, req.params.id, 'rejected', req.body?.reason));
+  const admin = await requireUser(pool, req.headers.authorization, 'admin');
+  const result = await reviewSeller(pool, req.params.id, 'rejected', req.body?.reason);
+  await logActivity(pool, admin.id, 'reject_seller', 'seller', req.params.id, String(req.body?.reason ?? '').trim());
+  res.json(result);
 }));
 
 // ----- Tour của người bán (chỉ seller đã được duyệt, chỉ thấy tour của chính mình) -----
@@ -90,8 +95,10 @@ router.put('/tours/:id', wrap(async (req, res) => {
   res.json(await saveSellerTour(pool, seller, req.params.id, req.body || {}));
 }));
 router.post('/tours/:id/submit', wrap(async (req, res) => {
-  const { seller } = await requireApprovedSeller(pool, req.headers.authorization);
-  res.json(await submitSellerTour(pool, seller, req.params.id));
+  const { user, seller } = await requireApprovedSeller(pool, req.headers.authorization);
+  const tour = await submitSellerTour(pool, seller, req.params.id);
+  await logActivity(pool, user.id, 'submit_tour', 'tour', req.params.id);
+  res.json(tour);
 }));
 router.post('/tours/:id/hide', wrap(async (req, res) => {
   const { seller } = await requireApprovedSeller(pool, req.headers.authorization);
@@ -151,12 +158,16 @@ router.get('/admin/tours', wrap(async (req, res) => {
   res.json(await listToursForAdmin(pool, req.query.status || 'pending_review'));
 }));
 router.post('/admin/tours/:id/approve', wrap(async (req, res) => {
-  await requireUser(pool, req.headers.authorization, 'admin');
-  res.json(await reviewTour(pool, req.params.id, 'approved'));
+  const admin = await requireUser(pool, req.headers.authorization, 'admin');
+  const result = await reviewTour(pool, req.params.id, 'approved');
+  await logActivity(pool, admin.id, 'approve_tour', 'tour', req.params.id);
+  res.json(result);
 }));
 router.post('/admin/tours/:id/reject', wrap(async (req, res) => {
-  await requireUser(pool, req.headers.authorization, 'admin');
-  res.json(await reviewTour(pool, req.params.id, 'rejected', req.body?.reason));
+  const admin = await requireUser(pool, req.headers.authorization, 'admin');
+  const result = await reviewTour(pool, req.params.id, 'rejected', req.body?.reason);
+  await logActivity(pool, admin.id, 'reject_tour', 'tour', req.params.id, String(req.body?.reason ?? '').trim());
+  res.json(result);
 }));
 
 router.use(errorHandler);

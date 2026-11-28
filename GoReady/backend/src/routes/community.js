@@ -26,16 +26,20 @@ import {
   listAdminUsers,
   listAdminLogs
 } from '../../../lib/community/service.js';
+import { userFromAuthHeader } from '../../../lib/seller.js';
 import { getTravelSummary, updateMyProfile } from '../../../lib/community/travel.js';
 
 const router = Router();
 const pool = getPool();
 
 /**
- * Xác định người dùng từ header x-user-id / x-user-email (cách app đang dùng, chưa có session/token).
- * Luôn đối chiếu với bảng users; vai trò (role) lấy từ DB, KHÔNG tin header. Không có trong DB => coi như chưa đăng nhập.
+ * Xác định người dùng. Có token (Admin / người bán) thì dùng token. Nếu không, dùng header x-user-id / x-user-email
+ * (cách trang người mua đang dùng). Header do client tự gửi nên KHÔNG BAO GIỜ cấp quyền admin.
  */
 async function extractUser(req) {
+  const signedIn = await userFromAuthHeader(pool, req.headers.authorization);
+  if (signedIn) return { id: signedIn.id, email: signedIn.email, name: signedIn.name, role: signedIn.role || 'user' };
+
   const userId = req.headers['x-user-id'] || req.query?.userId;
   const userEmail = req.headers['x-user-email'] || req.query?.userEmail;
   if (!userId && !userEmail) return null;
@@ -46,7 +50,7 @@ async function extractUser(req) {
   const u = rows[0];
   if (!u || u.status === 'locked') return null;
   if (userEmail && u.email.toLowerCase() !== String(userEmail).toLowerCase()) return null;
-  return { id: u.id, email: u.email, name: u.name, avatar: u.avatar, role: u.role || 'user' };
+  return { id: u.id, email: u.email, name: u.name, avatar: u.avatar, role: u.role === 'admin' ? 'user' : u.role || 'user' };
 }
 
 // ----------------------------------------------------

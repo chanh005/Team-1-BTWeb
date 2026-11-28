@@ -544,6 +544,7 @@ export async function listPostsForModeration(pool, status = 'pending', page = 1,
 
   const sql = `
     SELECT p.*,
+      (SELECT t.name FROM tours t WHERE t.id = p.tour_id OR t.code = p.tour_id LIMIT 1) AS tour_name,
       COALESCE(
         json_agg(
           json_build_object('id', m.id, 'url', m.url, 'order', m."order", 'alt', m.alt)

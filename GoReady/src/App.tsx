@@ -120,8 +120,8 @@ function App() {
     }
   }, [tourId, activeTour, toursLoading, closeTour]);
 
-  // Tours from the sheet (they carry a `code`) get the full detail page; API tours keep the modal (map, reviews)
-  const detailPage = activeTour?.code ? activeTour : null;
+  // Tours from the sheet (they carry a `code`) and seller tours get the full detail page; other API tours keep the modal (map, reviews)
+  const detailPage = activeTour && (activeTour.code || activeTour.seller_id) ? activeTour : null;
   // #/tour/:id opened directly while tours are still loading: avoid flashing the home page
   const tourLoading = Boolean(tourId && !activeTour && toursLoading);
 

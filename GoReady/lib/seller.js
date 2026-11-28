@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import { SELLER_BUSINESS_TYPES } from './migrations/001_seller_center.js';
 import { signToken, verifyToken } from './auth.js';
 import { loginUser } from './users.js';
+import { logActivity, withInfoRequest } from './adminLog.js';
 
 /** Lỗi do dữ liệu gửi lên. `fields` = { tenTruong: 'thông báo' } để giao diện hiện lỗi dưới từng ô. */
 export class SellerError extends Error {
@@ -160,7 +161,9 @@ function publicSeller(row) {
 
 export async function getSellerByUser(pool, userId) {
   const { rows } = await pool.query('SELECT * FROM sellers WHERE user_id = $1', [userId]);
-  return publicSeller(rows[0]);
+  if (!rows[0]) return null;
+  const [seller] = await withInfoRequest(pool, [publicSeller(rows[0])]);
+  return seller;
 }
 
 export async function registerSeller(pool, input) {
@@ -221,6 +224,9 @@ export async function loginSeller(pool, email, password) {
     throw err;
   }
   if (user.role !== 'seller' && user.role !== 'admin') throw new SellerError('Tài khoản này không phải tài khoản người bán', 403);
+  // loginUser bỏ qua mật khẩu với tài khoản demo không có mật khẩu: không bao giờ cấp token cho tài khoản như vậy
+  const { rows: secretRows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [user.id]);
+  if (!secretRows[0]?.password_hash) throw new SellerError('Tài khoản này chưa đặt mật khẩu nên không đăng nhập được', 403);
   return {
     token: signToken(user.id),
     user: { id: user.id, name: user.name, email: user.email, role: user.role },
@@ -228,11 +234,13 @@ export async function loginSeller(pool, email, password) {
   };
 }
 
-/** Sửa hồ sơ: chỉ khi đang rejected. Gửi lại thì về pending và xóa lý do từ chối. */
+/** Sửa hồ sơ: khi bị từ chối, hoặc đang chờ duyệt mà Admin yêu cầu bổ sung. Gửi lại thì về pending và xóa lý do từ chối. */
 export async function resubmitSeller(pool, userId, input) {
   const current = await getSellerByUser(pool, userId);
   if (!current) throw new SellerError('Không tìm thấy hồ sơ người bán', 404);
-  if (current.status !== 'rejected') throw new SellerError('Chỉ được sửa hồ sơ khi hồ sơ bị từ chối', 409);
+  if (current.status !== 'rejected' && !current.info_request) {
+    throw new SellerError('Chỉ được sửa hồ sơ khi bị từ chối hoặc được yêu cầu bổ sung', 409);
+  }
 
   const { v, f } = await validateProfile(pool, input, current.id);
   if (Object.keys(f).length) throw new SellerError('Dữ liệu chưa hợp lệ', isDuplicate(f) ? 409 : 422, f);
@@ -241,12 +249,13 @@ export async function resubmitSeller(pool, userId, input) {
     `UPDATE sellers SET business_name=$2, tax_code=$3, business_type=$4, legal_representative=$5, address=$6, hotline=$7, website=$8,
        logo_url=$9, travel_license_number=$10, travel_license_issued_at=$11, business_reg_file=$12, travel_license_file=$13,
        status='pending', reject_reason=NULL
-     WHERE id=$1 AND status='rejected' RETURNING *`,
+     WHERE id=$1 AND status=$14 RETURNING *`,
     [current.id, v.business_name, v.tax_code, v.business_type, v.legal_representative, v.address, v.hotline, v.website,
-      v.logo_url, v.travel_license_number, v.travel_license_issued_at, v.business_reg_file, v.travel_license_file],
+      v.logo_url, v.travel_license_number, v.travel_license_issued_at, v.business_reg_file, v.travel_license_file, current.status],
   );
   if (!rows[0]) throw new SellerError('Hồ sơ vừa được thay đổi, vui lòng tải lại trang', 409);
-  return publicSeller(rows[0]);
+  await logActivity(pool, userId, 'resubmit_seller', 'seller', current.id);
+  return { ...publicSeller(rows[0]), info_request: null };
 }
 
 // ---------- Admin ----------
@@ -256,7 +265,7 @@ export async function listSellersForAdmin(pool, status = 'pending') {
     `SELECT s.*, u.email, u.phone FROM sellers s JOIN users u ON u.id = s.user_id WHERE s.status = $1 ORDER BY s.created_at`,
     [status],
   );
-  return rows.map(publicSeller);
+  return withInfoRequest(pool, rows.map(publicSeller));
 }
 
 export async function reviewSeller(pool, sellerId, decision, reason) {

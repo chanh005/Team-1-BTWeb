@@ -21,10 +21,41 @@ function serialize(row) {
   return out;
 }
 
+/**
+ * Lịch trình người bán nhập là một ô mô tả cho mỗi ngày (lưu thành một hoạt động trùng tiêu đề ngày).
+ * Tách mỗi dòng thành một hoạt động, nhận giờ ở đầu dòng ("06:30: Xe đón...") giống tour hiện có.
+ */
+function splitActivities(day) {
+  const [only, ...rest] = day.activities ?? [];
+  if (!only || rest.length || only.time || only.title !== day.title || !only.description) return day;
+  const activities = only.description.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const m = line.match(/^(\d{1,2})[:h](\d{2})\s*[:\-–]?\s*(.+)$/);
+    return m ? { time: `${m[1].padStart(2, '0')}:${m[2]}`, title: m[3], description: '' } : { time: '', title: line, description: '' };
+  });
+  return { ...day, activities };
+}
+
+/** Form người bán không có đủ mọi trường (vd. quốc gia): điền để trang người mua không gặp giá trị null. */
+export function toBuyerShape(t) {
+  if (!t.seller_id) return t;
+  return {
+    ...t,
+    country: t.country || (t.region === 'Việt Nam' ? 'Việt Nam' : ''),
+    destination: t.destination ?? '',
+    departure: t.departure ?? '',
+    transport: t.transport ?? '',
+    coverImage: t.coverImage ?? '',
+    shortDescription: t.shortDescription ?? '',
+    description: t.description || t.shortDescription || '',
+    cancellationPolicy: t.cancellationPolicy || 'Vui lòng liên hệ GoReady để biết chính sách hoàn hủy.',
+    itinerary: (t.itinerary ?? []).map(splitActivities),
+  };
+}
+
 /** `publicOnly`: trang người mua chỉ nhận tour đã được duyệt (status = 'active'). Admin gọi không tham số để thấy tất cả. */
 export async function listTours(pool, { publicOnly = false } = {}) {
-  const { rows } = await pool.query(`SELECT * FROM tours ${publicOnly ? "WHERE status = 'active'" : ''} ORDER BY name`);
-  const tours = rows.map(serialize);
+  const { rows } = await pool.query(`SELECT * FROM tours ${publicOnly ? "WHERE status = 'active' AND NOT (seller_id IS NOT NULL AND hidden IS TRUE)" : ''} ORDER BY name`);
+  const tours = rows.map(serialize).map(toBuyerShape);
   if (!publicOnly) return tours;
 
   // Tour của người bán: kèm lịch khởi hành thật (ngày còn mở đặt). Người mua dùng nó thay cho lịch tự sinh.

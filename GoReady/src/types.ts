@@ -95,6 +95,8 @@ export interface Tour {
   // Tour của người bán (Seller Center): có seller_id và lịch khởi hành thật (thay cho lịch tự sinh)
   seller_id?: string | null;
   sellerDepartures?: SellerDeparture[];
+  child_policy?: string | null; // chính sách trẻ em (người bán nhập)
+  notes?: string | null; // lưu ý (người bán nhập)
 
   // Optional fields, populated for tours loaded from the "Gợi ý chuyến đi" sheet
   code?: string; // sheet code, e.g. "SP01"

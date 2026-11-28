@@ -9,6 +9,7 @@ import imagesRouter from './routes/images.js';
 import chuyenDiRouter from './routes/chuyenDi.js';
 import articlesRouter from './routes/articles.js';
 import communityRouter from './routes/community.js';
+import adminRouter from './routes/admin.js';
 import sellerRouter, { sellerFilesRouter } from './routes/seller.js';
 
 const app = express();
@@ -31,6 +32,7 @@ app.use('/api/chuyen-di', chuyenDiRouter);
 app.use('/api/community', communityRouter);
 app.use('/api/articles', articlesRouter);
 app.use('/api/seller', sellerRouter);
+app.use('/api/admin', adminRouter);
 
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));

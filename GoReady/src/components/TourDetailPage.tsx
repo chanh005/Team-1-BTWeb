@@ -83,7 +83,7 @@ const LegBlock: React.FC<{ leg: DepartureLeg; className?: string }> = ({ leg, cl
 
       {isLocal ? (
         <p className="mt-3 text-sm text-slate-600">
-          <span className="text-lg font-bold text-slate-800">{leg.departTime}</span>
+          <span className="text-lg font-bold text-slate-800">{leg.departTime || 'Giờ sẽ thông báo sau'}</span>
           <span className="ml-2 text-xs text-slate-400">{leg.label === 'Giờ đón' ? `Xe đón tại điểm hẹn ở ${leg.from}` : 'Kết thúc chương trình'}</span>
         </p>
       ) : (
@@ -158,7 +158,7 @@ const DepartureCard: React.FC<{ departure: LiveDeparture; selected: boolean; onS
 
       {!selected && (
         <p className="mt-3 text-xs text-slate-500">
-          {isShort ? `Trong ngày · ${outbound.departTime}` : `${formatDMY(d.date)} → ${formatDMY(d.returnDate)}`} · {LEG_ICON[d.kind]}{' '}
+          {isShort ? ['Trong ngày', outbound.departTime].filter(Boolean).join(' · ') : `${formatDMY(d.date)} → ${formatDMY(d.returnDate)}`} · {LEG_ICON[d.kind]}{' '}
           {d.kind === 'flight' ? `${outbound.operator} ${outbound.code}` : outbound.operator}
           {!locked && (
             <>
@@ -376,8 +376,10 @@ const TourDetailPage: React.FC<TourDetailPageProps> = ({ tour, isSaved, onBack, 
 
   const monthDepartures = departures.filter((d) => monthKeyOf(d.date) === month);
   // A group someone else is holding, or one that is sold out, cannot be booked
-  const canBook = departures.length === 0 || (selected !== null && selected.status === 'available');
-  const bookLabel = canBook ? 'Đặt ngay' : selected?.status === 'holding' ? 'Hết chỗ' : 'Đã hết vé';
+  // Tour người bán bắt buộc đặt theo một ngày họ mở (server từ chối nếu không có)
+  const noSellerDate = Boolean(tour.seller_id) && departures.length === 0;
+  const canBook = !noSellerDate && (departures.length === 0 || (selected !== null && selected.status === 'available'));
+  const bookLabel = canBook ? 'Đặt ngay' : noSellerDate ? 'Chưa có lịch' : selected?.status === 'holding' ? 'Hết chỗ' : 'Đã hết vé';
 
   const highlightChips = [
     tour.category,
@@ -545,7 +547,9 @@ const TourDetailPage: React.FC<TourDetailPageProps> = ({ tour, isSaved, onBack, 
               ) : (
                 <>
                   <p className="text-sm text-slate-500">
-                    Các đoàn khởi hành cố định do GoReady tổ chức. Chọn đoàn phù hợp để xem chuyến bay/xe di chuyển và bảng giá.
+                    {tour.seller_id
+                      ? 'Các ngày khởi hành do đơn vị tổ chức tour mở bán. Chọn ngày phù hợp để xem giờ đón và bảng giá.'
+                      : 'Các đoàn khởi hành cố định do GoReady tổ chức. Chọn đoàn phù hợp để xem chuyến bay/xe di chuyển và bảng giá.'}
                   </p>
                   <div className="no-scrollbar mt-4 flex gap-3 overflow-x-auto" role="tablist" aria-label="Tháng khởi hành">
                     {months.map((m) => (
@@ -650,6 +654,15 @@ const TourDetailPage: React.FC<TourDetailPageProps> = ({ tour, isSaved, onBack, 
                 <span className="font-bold">Điều khoản & hoàn hủy: </span>
                 {tour.cancellationPolicy}
               </div>
+              {([['Chính sách trẻ em', tour.child_policy], ['Lưu ý khi tham gia', tour.notes]] as const).map(
+                ([title, text]) =>
+                  text && (
+                    <div key={title} className="mt-5 text-sm text-slate-600">
+                      <h3 className="mb-1 font-bold text-slate-800">{title}</h3>
+                      <p className="whitespace-pre-line">{text}</p>
+                    </div>
+                  ),
+              )}
             </SectionCard>
           </div>
         </div>

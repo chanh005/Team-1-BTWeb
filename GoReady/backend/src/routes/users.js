@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getPool } from '../../../lib/db.js';
 import { requireUser } from '../../../lib/seller.js';
+import { logActivity } from '../../../lib/adminLog.js';
 import { listUsers, loginUser, registerUser, toggleUserStatus, updateUserAvatar, loginOrRegister } from '../../../lib/users.js';
 
 const router = Router();
@@ -66,11 +67,16 @@ router.patch('/:id/avatar', async (req, res) => {
 
 // Khóa / mở tài khoản: chỉ Admin (token lấy lúc đăng nhập trang Admin)
 router.patch('/:id/status', (req, _res, next) => {
-  requireUser(pool, req.headers.authorization, 'admin').then(() => next(), next);
-}, async (req, res) => {
-  const user = await toggleUserStatus(pool, req.params.id);
-  if (!user) return res.status(404).json({ error: 'User not found' });
-  res.json(user);
+  requireUser(pool, req.headers.authorization, 'admin').then((admin) => { req.admin = admin; next(); }, next);
+}, async (req, res, next) => {
+  try {
+    const user = await toggleUserStatus(pool, req.params.id, req.admin.id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    await logActivity(pool, req.admin.id, user.status === 'locked' ? 'lock_user' : 'unlock_user', 'user', user.id);
+    res.json(user);
+  } catch (err) {
+    next(err);
+  }
 });
 
 export default router;

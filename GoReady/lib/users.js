@@ -87,10 +87,16 @@ export async function updateUserAvatar(pool, id, avatar) {
   return sanitize(rows[0]);
 }
 
-export async function toggleUserStatus(pool, id) {
-  const { rows: existing } = await pool.query('SELECT status FROM users WHERE id = $1', [id]);
+export async function toggleUserStatus(pool, id, actorId) {
+  const { rows: existing } = await pool.query('SELECT status, role FROM users WHERE id = $1', [id]);
   if (!existing[0]) return null;
   const status = existing[0].status === 'active' ? 'locked' : 'active';
+  if (status === 'locked') {
+    // Mở khóa luôn được phép; chỉ chặn việc khóa
+    const refuse = (message) => Object.assign(new Error(message), { status: 409 });
+    if (id === actorId) throw refuse('Không thể tự khóa tài khoản của chính mình');
+    if (existing[0].role === 'seller') throw refuse('Không áp dụng khóa cho tài khoản người bán');
+  }
   await pool.query('UPDATE users SET status = $1 WHERE id = $2', [status, id]);
   const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
   return sanitize(rows[0]);

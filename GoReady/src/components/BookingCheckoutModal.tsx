@@ -70,7 +70,7 @@ const pickupOf = (tour: Tour, departure: Departure | null): Pick<Booking, 'picku
   const leg = departure?.legs[0];
   if (!leg) return { pickupTime: '06:30', pickupLocation: `Văn phòng GoReady — ${tour.departure}` };
   if (leg.kind === 'flight') return { pickupTime: leg.departTime, pickupLocation: `Sân bay ${leg.from} (${leg.fromCode}) — ${leg.operator} ${leg.code}` };
-  if (leg.kind === 'local') return { pickupTime: leg.departTime, pickupLocation: `Điểm hẹn tại ${leg.from}` };
+  if (leg.kind === 'local') return { pickupTime: leg.departTime || 'Sẽ thông báo sau', pickupLocation: `Điểm hẹn tại ${leg.from}` };
   return { pickupTime: leg.departTime, pickupLocation: `${leg.operator} — ${leg.from}` };
 };
 
@@ -78,7 +78,7 @@ const pickupOf = (tour: Tour, departure: Departure | null): Pick<Booking, 'picku
 const legSummary = (d: Departure) => {
   const leg = d.legs[0];
   if (leg.kind === 'flight') return `✈ ${leg.operator} ${leg.code} · ${leg.departTime} → ${leg.arriveTime}`;
-  if (leg.kind === 'local') return `🚌 ${leg.operator} · xe đón lúc ${leg.departTime}`;
+  if (leg.kind === 'local') return leg.departTime ? `🚌 ${leg.operator} · xe đón lúc ${leg.departTime}` : `🚌 ${leg.operator}`;
   return `🚌 ${leg.operator} · ${leg.departTime} → ${leg.arriveTime}`;
 };
 
@@ -170,8 +170,8 @@ const BookingCheckoutModal: React.FC<BookingCheckoutModalProps> = ({ tour, initi
   }, [step, holdExpiresAt, remaining, processing]);
 
   const adultPrice = tour.discountPrice ?? tour.price;
-  // Sheet tours have no child price when children are not accepted; built-in tours fall back to 70%
-  const childPrice = tour.code ? tour.childPrice : tour.childPrice ?? Math.round(adultPrice * 0.7);
+  // Sheet and seller tours: no child price means no child ticket (as the tour page says); built-in tours fall back to 70%
+  const childPrice = tour.code || tour.seller_id ? tour.childPrice : tour.childPrice ?? Math.round(adultPrice * 0.7);
   const policy = tour.code ? getChildPolicy(tour) : null;
   const seatsLeft = departure?.availableSeats ?? Infinity;
   const guestSeats = adults + children; // infants do not take a seat

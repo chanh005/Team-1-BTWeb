@@ -53,6 +53,13 @@ const SellerStatus: React.FC<Props> = ({ seller, onRefresh, onLogout, onEnter })
               <h2 className="mt-3 text-xl font-bold text-slate-900">Hồ sơ đang được xác minh</h2>
               <p className="mt-1 text-sm text-slate-500">Admin sẽ kiểm tra thông tin doanh nghiệp và giấy phép. Kết quả sẽ hiện ngay tại trang này.</p>
               <Steps items={[{ label: 'Đã gửi hồ sơ', state: 'done' }, { label: 'Admin đang xác minh', state: 'current' }, { label: 'Kết quả duyệt', state: 'todo' }]} />
+              {seller.info_request && (
+                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-slate-700">
+                  <p className="font-bold text-slate-900">Admin yêu cầu bổ sung</p>
+                  <p className="mt-1 whitespace-pre-line">{seller.info_request}</p>
+                  <a href="#/sua-ho-so" className={`${primaryBtn} mt-3 inline-block`}>Bổ sung và gửi lại</a>
+                </div>
+              )}
               <button disabled className="mt-5 cursor-not-allowed rounded-full border border-slate-300 px-5 py-2 text-sm font-semibold text-slate-400">Đăng tour (chưa mở)</button>
             </>
           )}

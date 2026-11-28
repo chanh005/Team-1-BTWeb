@@ -6,7 +6,10 @@ import TourManagement from './components/TourManagement';
 import BookingManagement from './components/BookingManagement';
 import UserManagement from './components/UserManagement';
 import ArticleManagement from './components/ArticleManagement';
-import ReviewCenter from './components/ReviewCenter';
+import SellerDirectory from './components/SellerDirectory';
+import SellerProfileReview from './components/SellerProfileReview';
+import SellerPosts from './components/SellerPosts';
+import CommunityModeration from './components/CommunityModeration';
 import { ADMIN_EXPIRED_EVENT, api } from '../api';
 import { addSheetToursIfMissing } from './importSheetTours';
 import { useLocalStorage } from '../hooks/useLocalStorage';
@@ -19,6 +22,8 @@ function App() {
   // Token Seller Center (ký ở server) để gọi API duyệt hồ sơ / tour. Rỗng nếu đăng nhập từ phiên cũ.
   const [adminToken, setAdminToken] = useLocalStorage<string>('goready_admin_token', '');
   const [page, setPage] = React.useState<AdminPage>('dashboard');
+  // Seller mở sẵn trong "Danh sách seller" (bấm "Xem" ở Tổng quan)
+  const [focusSellerId, setFocusSellerId] = React.useState('');
 
   const { data: toursData, refresh: refreshTours } = usePolledResource(api.getTours);
   const { data: bookingsData, refresh: refreshBookings } = usePolledResource(api.getBookings);
@@ -26,6 +31,12 @@ function App() {
   const tours = toursData ?? [];
   const bookings = bookingsData ?? [];
   const users = usersData ?? [];
+  // Số liệu Tổng quan và huy hiệu trên sidebar: hỏi lại mỗi 15 giây và ngay sau mỗi thao tác duyệt
+  const { data: overview, refresh: refreshOverview } = usePolledResource(
+    () => (adminToken ? api.adminOverview() : Promise.resolve(null)),
+    15000,
+  );
+  React.useEffect(() => { void refreshOverview(); }, [adminToken, page, refreshOverview]);
 
   // First time only: the tours of the Google Sheet are added to the database by themselves, so they appear in
   // Quản lý Tour like any other tour (the rules are in addSheetToursIfMissing). Waits for the first tour list.
@@ -124,22 +135,56 @@ function App() {
 
   const handleToggleUserStatus = async (userId: string) => {
     await api.toggleUserStatus(userId);
-    refreshUsers();
+    await refreshUsers();
+    refreshOverview();
+  };
+  const handleChangeRole = async (userId: string, role: 'user' | 'admin') => {
+    await api.adminChangeRole(userId, role);
+    await refreshUsers();
+    refreshOverview();
+  };
+
+  const navigate = (next: AdminPage) => {
+    setFocusSellerId('');
+    setPage(next);
   };
 
   return (
-    <AdminLayout page={page} onNavigate={setPage} adminName={adminUser.name} onLogout={handleAdminLogout}>
-      {page === 'dashboard' && <Dashboard tours={tours} bookings={bookings} users={users} />}
+    <AdminLayout
+      page={page}
+      onNavigate={navigate}
+      badges={{ sellerReviews: overview?.counts.sellers_pending, community: overview?.counts.posts_pending }}
+      adminName={adminUser.name}
+      onLogout={handleAdminLogout}
+    >
+      {page === 'dashboard' && (
+        <Dashboard
+          overview={overview}
+          onOpenSeller={(id) => { setFocusSellerId(id); setPage('sellers'); }}
+          onOpenCommunity={() => navigate('community')}
+          onChanged={refreshOverview}
+        />
+      )}
+      {page === 'sellers' && <SellerDirectory token={adminToken} initialSellerId={focusSellerId} onChanged={refreshOverview} />}
+      {page === 'sellerReviews' && <SellerProfileReview token={adminToken} onChanged={refreshOverview} />}
+      {page === 'sellerPosts' && <SellerPosts onChanged={refreshOverview} />}
+      {(page === 'users' || page === 'community') && (
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <UserManagement users={users} bookings={bookings} currentUserId={adminUser.id} onToggleStatus={handleToggleUserStatus} onChangeRole={handleChangeRole} />
+          {/* Màn hình hẹp xếp dọc: vào từ "Duyệt bài cộng đồng" thì hàng đợi lên trước */}
+          <div className={page === 'community' ? 'order-first xl:order-none' : ''}>
+            <CommunityModeration counts={overview?.counts} onChanged={refreshOverview} />
+          </div>
+        </div>
+      )}
       {page === 'tours' && (
         <TourManagement tours={tours} onAdd={handleAddTour} onUpdate={handleUpdateTour} onDelete={handleDeleteTour} onToggleHidden={handleToggleHidden} onSetFeatured={handleSetFeatured}
           notice={sheetNotice}
           onDismissNotice={() => setSheetNotice(null)}
         />
       )}
-      {page === 'reviews' && <ReviewCenter token={adminToken} onRelogin={handleAdminLogout} />}
-      {page === 'articles' &&<ArticleManagement actor={{ id: adminUser.id, email: adminUser.email }} />}
+      {page === 'articles' && <ArticleManagement actor={{ id: adminUser.id, email: adminUser.email }} />}
       {page === 'bookings' && <BookingManagement bookings={bookings} tours={tours} onChangeStatus={handleChangeBookingStatus} />}
-      {page === 'users' && <UserManagement users={users} onToggleStatus={handleToggleUserStatus} />}
     </AdminLayout>
   );
 }

@@ -345,7 +345,7 @@ const TourForm: React.FC<Props> = ({ token, tourId, onUnauthorized, navigate }) 
                     </div>
                     <input value={d.title} onChange={(ev) => setDay(i, { title: ev.target.value })} className={`${inputClass()} mt-1`} placeholder={i === 0 ? 'Ví dụ: [Nơi đi] – [Nơi đến]' : `Tiêu đề ngày ${i + 1}`} />
                     <label className="mt-3 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Hoạt động trong ngày</label>
-                    <textarea value={d.description} onChange={(ev) => setDay(i, { description: ev.target.value })} rows={3} className={`${inputClass()} mt-1`} placeholder="Mô tả các điểm tham quan, thời gian, di chuyển" />
+                    <textarea value={d.description} onChange={(ev) => setDay(i, { description: ev.target.value })} rows={3} className={`${inputClass()} mt-1`} placeholder={'Mỗi dòng một hoạt động, có thể ghi giờ ở đầu dòng\n06:30: Xe đón khách'} />
                     <div className="mt-3 flex flex-wrap gap-2">
                       {([['has_breakfast', 'Bữa sáng'], ['has_lunch', 'Bữa trưa'], ['has_dinner', 'Bữa tối']] as const).map(([k, label]) => (
                         <label key={k} className={checkboxPill(d[k])}>
@@ -372,7 +372,7 @@ const TourForm: React.FC<Props> = ({ token, tourId, onUnauthorized, navigate }) 
                 <Field label="Giá người lớn / khách (₫)" name="price" error={e('price')}>
                   <input value={form.price} onChange={(ev) => set('price', digits(ev.target.value))} inputMode="numeric" className={inputClass(e('price'))} placeholder="0" />
                 </Field>
-                <Field label="Giá trẻ em / khách (₫)" name="childPrice" error={e('childPrice')}>
+                <Field label="Giá trẻ em / khách (₫, để trống = không bán vé trẻ em)" name="childPrice" error={e('childPrice')}>
                   <input value={form.childPrice} onChange={(ev) => set('childPrice', digits(ev.target.value))} inputMode="numeric" className={inputClass(e('childPrice'))} placeholder="0" />
                 </Field>
               </div>

@@ -153,7 +153,10 @@ const MyTours: React.FC<Props> = ({ token, onUnauthorized, initialStatus = '' })
                   <td className="px-3 py-3 text-slate-700">{hasInfo && t.duration ? `${t.duration}N${t.nights}Đ` : '—'}</td>
                   <td className="px-3 py-3 font-semibold text-slate-900">{t.price > 0 ? money(t.price) : '—'}</td>
                   <td className="px-3 py-3 text-slate-700">{t.max_seats > 0 ? `${t.max_seats - t.booked_seats} / ${t.max_seats}` : '—'}</td>
-                  <td className="px-3 py-3"><Tag tone={st.tone}>{st.text}</Tag></td>
+                  <td className="px-3 py-3">
+                    <Tag tone={st.tone}>{st.text}</Tag>
+                    {t.hidden && <p className="mt-1 text-xs font-semibold text-red-600">Bị Admin ẩn, khách không thấy</p>}
+                  </td>
                   <td className="px-3 py-3">
                     <div className="flex flex-wrap gap-2">
                       {t.status === 'active' && (

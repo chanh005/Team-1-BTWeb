@@ -1,83 +1,88 @@
 import React from 'react';
-import type { AccountUser, Booking, Tour } from '../../types';
-import { formatVND } from '../../utils/format';
+import { api, type AdminOverview } from '../../api';
+import { Empty, ErrorText, btn, card, dateTime, useAction } from './shared';
 
 interface DashboardProps {
-  tours: Tour[];
-  bookings: Booking[];
-  users: AccountUser[];
+  overview: AdminOverview | null;
+  onOpenSeller: (sellerId: string) => void;
+  onOpenCommunity: () => void;
+  onChanged: () => Promise<unknown> | void;
 }
 
-const STATUS_LABEL: Record<Booking['status'], string> = {
-  pending: 'Chờ xác nhận',
-  rejected: 'Bị từ chối',
-  confirmed: 'Đã xác nhận',
-  upcoming: 'Sắp tới',
-  completed: 'Hoàn thành',
-  cancelled: 'Đã huỷ',
-};
+const two = (n: number) => String(n).padStart(2, '0');
 
-const Dashboard: React.FC<DashboardProps> = ({ tours, bookings, users }) => {
-  const revenue = bookings.filter((b) => b.status !== 'cancelled' && b.status !== 'rejected').reduce((sum, b) => sum + b.totalPrice, 0);
-  const activeUsers = users.filter((u) => u.status === 'active').length;
-  const topTours = [...tours].sort((a, b) => b.bookingCount - a.bookingCount).slice(0, 5);
-  const recentBookings = [...bookings].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 5);
+const Dashboard: React.FC<DashboardProps> = ({ overview, onOpenSeller, onOpenCommunity, onChanged }) => {
+  const { busy, error, run } = useAction();
+  if (!overview) return <Empty>Đang tải số liệu...</Empty>;
+  const c = overview.counts;
 
   const stats = [
-    { label: 'Tổng số tour', value: tours.length.toString(), icon: '🧭' },
-    { label: 'Tổng đơn đặt', value: bookings.length.toString(), icon: '🎫' },
-    { label: 'Người dùng hoạt động', value: `${activeUsers}/${users.length}`, icon: '👤' },
-    { label: 'Doanh thu ước tính', value: formatVND(revenue), icon: '💰' },
+    { label: 'Seller đang hoạt động', value: two(c.sellers_approved), note: `Chờ duyệt: ${two(c.sellers_pending)}` },
+    { label: 'Bài seller chờ duyệt', value: two(c.tours_pending), note: `Đang bán: ${two(c.tours_selling)}` },
+    { label: 'Bài cộng đồng chờ duyệt', value: two(c.posts_pending), note: 'Từ người dùng' },
+    {
+      label: 'Người dùng hoạt động',
+      value: `${two(c.users_active)} / ${two(c.users_total)}`,
+      note: `Seller: ${two(c.active_seller_accounts)} · Người dùng: ${two(c.active_buyer_accounts)}`,
+    },
   ];
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="flex flex-col gap-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((s) => (
-          <div key={s.label} className="rounded-2xl border border-slate-100 bg-white p-5 shadow-soft">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">{s.label}</span>
-              <span className="text-lg" aria-hidden>{s.icon}</span>
-            </div>
-            <p className="mt-3 text-2xl font-bold text-slate-900">{s.value}</p>
+          <div key={s.label} className={card}>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{s.label}</p>
+            <p className="mt-3 text-3xl font-bold text-slate-900">{s.value}</p>
+            <p className="mt-2 text-sm text-slate-500">{s.note}</p>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-soft">
-          <h2 className="text-base font-bold text-slate-900">Tour phổ biến nhất</h2>
-          <ul className="mt-4 flex flex-col gap-3">
-            {topTours.map((t, i) => (
-              <li key={t.id} className="flex items-center gap-3">
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary-50 text-xs font-bold text-primary-700">{i + 1}</span>
-                <img src={t.coverImage} alt={t.name} className="h-10 w-14 shrink-0 rounded-lg object-cover" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-slate-800">{t.name}</p>
-                  <p className="text-xs text-slate-400">{t.destination}</p>
-                </div>
-                <span className="shrink-0 text-xs font-semibold text-slate-500">{t.bookingCount.toLocaleString('vi-VN')} đã đặt</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-soft">
-          <h2 className="text-base font-bold text-slate-900">Đơn đặt tour gần đây</h2>
-          <ul className="mt-4 flex flex-col gap-3">
-            {recentBookings.map((b) => (
-              <li key={b.id} className="flex items-center justify-between gap-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className={card}>
+          <h2 className="text-base font-bold text-slate-900">Seller cần xử lý</h2>
+          {overview.attention.length === 0 && <Empty>Không có seller nào cần xử lý.</Empty>}
+          <ul className="mt-2 divide-y divide-slate-100">
+            {overview.attention.map((a) => (
+              <li key={`${a.type}-${a.seller_id}`} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-800">{b.contactName}</p>
-                  <p className="text-xs text-slate-400">#{b.bookingCode}</p>
+                  <p className="truncate font-semibold text-slate-900">{a.business_name}</p>
+                  <p className="text-xs text-slate-500">
+                    {a.type === 'profile' ? 'Chờ duyệt hồ sơ' : `${a.tour_count} bài đăng chờ duyệt`} · {dateTime(a.at)}
+                  </p>
                 </div>
-                <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                  {STATUS_LABEL[b.status]}
-                </span>
+                <button onClick={() => onOpenSeller(a.seller_id)} className={btn}>Xem</button>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
+
+        <section className={card}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-bold text-slate-900">Bài cộng đồng chờ duyệt</h2>
+            <button onClick={onOpenCommunity} className="text-xs font-semibold text-primary-700 hover:underline">Xem tất cả</button>
+          </div>
+          <ErrorText>{error}</ErrorText>
+          {overview.pending_posts.length === 0 && <Empty>Không có bài nào đang chờ duyệt.</Empty>}
+          <ul className="mt-2 divide-y divide-slate-100">
+            {overview.pending_posts.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-slate-900">{p.title}</p>
+                  <p className="text-xs text-slate-500">Tác giả: {p.author_name} · {dateTime(p.created_at)}</p>
+                </div>
+                <button
+                  disabled={busy}
+                  onClick={() => run(async () => { await api.adminModeratePost(p.id, 'approve'); await onChanged(); })}
+                  className={btn}
+                >
+                  Duyệt
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </div>
   );

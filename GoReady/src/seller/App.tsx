@@ -76,7 +76,7 @@ function App() {
 
   // Chưa được duyệt: chỉ vào được trang Trạng thái hồ sơ (và trang sửa hồ sơ khi bị từ chối)
   if (seller.status !== 'approved') {
-    if (path === '/sua-ho-so' && seller.status === 'rejected') {
+    if (path === '/sua-ho-so' && (seller.status === 'rejected' || seller.info_request)) {
       return <SellerProfileForm mode="resubmit" token={token} initial={seller} onDone={() => { void refresh(); navigate('/trang-thai'); }} />;
     }
     if (path !== '/trang-thai') navigate('/trang-thai', true);

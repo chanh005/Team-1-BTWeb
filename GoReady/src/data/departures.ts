@@ -271,6 +271,24 @@ const localLegs = (tour: Tour, date: string, returnDate: string): [DepartureLeg,
   return [leg('Giờ đón', date, start), leg('Kết thúc', returnDate, end)];
 };
 
+/** Tour người bán: đi từ điểm khởi hành đến điểm đến; chỉ ghi giờ khi lịch trình của họ có (rỗng = chưa có). */
+const sellerLegs = (tour: Tour, date: string, returnDate: string): [DepartureLeg, DepartureLeg] => {
+  const leg = (label: string, day: string, from: string, to: string, departTime: string): DepartureLeg => ({
+    label,
+    date: day,
+    kind: 'local',
+    operator: tour.transport || 'Xe du lịch',
+    from,
+    to,
+    departTime,
+    arriveTime: '',
+  });
+  return [
+    leg('Giờ đón', date, tour.departure, tour.destination, pickupTimeOf(tour) ?? ''),
+    leg('Kết thúc', returnDate, tour.destination, tour.departure, returnTimeOf(tour) ?? ''),
+  ];
+};
+
 // ---------------------------------------------------------------------------
 // Giá theo độ tuổi (đọc từ mục "Điều khoản" của tour)
 // ---------------------------------------------------------------------------
@@ -298,7 +316,8 @@ export const getChildPolicy = (tour: Tour): ChildPolicy => {
 
 /** Phụ thu phòng đơn của tour; `undefined` nếu tour không có đêm lưu trú. */
 export const singleRoomPrice = (tour: Tour): number | undefined =>
-  tour.nights > 0 ? Math.round(((tour.discountPrice ?? tour.price) * SINGLE_ROOM_RATE) / 10000) * 10000 : undefined;
+  // Tour người bán: họ không khai phụ thu phòng đơn nên không tự ước tính
+  !tour.seller_id && tour.nights > 0 ? Math.round(((tour.discountPrice ?? tour.price) * SINGLE_ROOM_RATE) / 10000) * 10000 : undefined;
 
 const pricesFor = (tour: Tour): DeparturePrices => {
   const policy = getChildPolicy(tour);
@@ -355,7 +374,7 @@ export const buildDepartures = (tour: Tour, today: Date = new Date()): Departure
         departFrom: tour.departure,
         maxSeats: sd.maxSeats,
         availableSeats: Math.max(0, sd.maxSeats - sd.bookedSeats),
-        legs: localLegs(tour, sd.date, returnDate),
+        legs: sellerLegs(tour, sd.date, returnDate),
         prices: { ...pricesFor(tour), adult: sd.price ?? tour.discountPrice ?? tour.price },
       };
     });

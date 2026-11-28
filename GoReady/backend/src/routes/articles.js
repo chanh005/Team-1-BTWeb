@@ -6,8 +6,8 @@ import {
   createArticle,
   updateArticle,
   deleteArticle,
-  resolveAdmin,
 } from '../../../lib/articles.js';
+import { userFromAuthHeader } from '../../../lib/seller.js';
 
 const router = Router();
 const pool = getPool();
@@ -22,10 +22,10 @@ const route = (handler) => async (req, res, next) => {
   }
 };
 
-// Thao tác ghi chỉ dành cho admin: đối chiếu x-user-id / x-user-email với bảng users (không tin role từ header)
+// Thao tác ghi chỉ dành cho admin: bắt buộc token ký ở server, vai trò lấy mới từ DB
 async function requireAdmin(req, res) {
-  const admin = await resolveAdmin(pool, { id: req.headers['x-user-id'], email: req.headers['x-user-email'] });
-  if (!admin) {
+  const admin = await userFromAuthHeader(pool, req.headers.authorization);
+  if (admin?.role !== 'admin') {
     res.status(403).json({ error: 'Chỉ quản trị viên mới có quyền thực hiện thao tác này' });
     return null;
   }

@@ -44,7 +44,7 @@ export async function getTourFull(pool, tourId, sellerId = null) {
     ),
   ]);
   return {
-    id: t.id, status: t.status, reject_reason: t.reject_reason, seller_id: t.seller_id, seller_name: t.seller_name,
+    id: t.id, status: t.status, hidden: Boolean(t.hidden), reject_reason: t.reject_reason, seller_id: t.seller_id, seller_name: t.seller_name,
     name: t.name, destination: t.destination, country: t.country, region: t.region, departure: t.departure,
     transport: t.transport, hotelStars: t.hotelStars, duration: t.duration, nights: t.nights,
     groupSizeTags: t.groupSizeTags ?? [], shortDescription: t.shortDescription, description: t.description,
@@ -65,7 +65,7 @@ export async function listSellerTours(pool, sellerId, { status, q } = {}) {
     where += ` AND (t.name ILIKE $${params.length} OR t.destination ILIKE $${params.length})`;
   }
   const { rows } = await pool.query(
-    `SELECT t.id, t.name, t.destination, t."coverImage", t.departure, t.transport, t."hotelStars", t.price, t.duration, t.nights, t.status, t.reject_reason, t.updated_at,
+    `SELECT t.id, t.name, t.destination, t."coverImage", t.departure, t.transport, t."hotelStars", t.price, t.duration, t.nights, t.status, t.hidden, t.reject_reason, t.updated_at,
        (SELECT to_char(MIN(d.departure_date), 'YYYY-MM-DD') FROM tour_departures d WHERE d.tour_id = t.id AND d.departure_date >= CURRENT_DATE) AS next_departure,
        COALESCE((SELECT SUM(d.max_seats) FROM tour_departures d WHERE d.tour_id = t.id AND d.departure_date >= CURRENT_DATE), 0)::int AS max_seats,
        COALESCE((SELECT SUM(d.booked_seats) FROM tour_departures d WHERE d.tour_id = t.id AND d.departure_date >= CURRENT_DATE), 0)::int AS booked_seats
@@ -354,8 +354,11 @@ export async function deleteSellerTour(pool, seller, tourId) {
 
 // ---------- Admin ----------
 export async function listToursForAdmin(pool, status = 'pending_review') {
-  if (!STATUSES.includes(status)) throw new SellerError('Trạng thái không hợp lệ');
-  const { rows } = await pool.query(`SELECT id FROM tours WHERE seller_id IS NOT NULL AND status = $1 ORDER BY updated_at`, [status]);
+  // 'all' = mọi bài đã từng gửi (không gồm bản nháp)
+  if (status !== 'all' && !STATUSES.includes(status)) throw new SellerError('Trạng thái không hợp lệ');
+  const { rows } = status === 'all'
+    ? await pool.query("SELECT id FROM tours WHERE seller_id IS NOT NULL AND status <> 'draft' ORDER BY updated_at DESC")
+    : await pool.query('SELECT id FROM tours WHERE seller_id IS NOT NULL AND status = $1 ORDER BY updated_at', [status]);
   return Promise.all(rows.map((r) => getTourFull(pool, r.id)));
 }
 

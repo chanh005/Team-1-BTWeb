@@ -164,6 +164,11 @@ const SellerProfileForm: React.FC<Props> = ({ mode, token, initial, onDone }) =>
             ? 'Dành cho doanh nghiệp lữ hành hoặc đơn vị tổ chức tour. Hồ sơ sẽ được Admin xác minh trước khi bạn được đăng bán.'
             : 'Chỉnh lại các thông tin Admin yêu cầu, rồi gửi lại để được xét duyệt.'}
         </p>
+        {!isRegister && initial?.info_request && (
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-slate-700">
+            <b>Admin yêu cầu bổ sung:</b> {initial.info_request}
+          </div>
+        )}
         {!isRegister && initial?.reject_reason && (
           <div className="mt-4 rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 text-sm text-slate-700">
             <b>Lý do từ Admin:</b> {initial.reject_reason}
